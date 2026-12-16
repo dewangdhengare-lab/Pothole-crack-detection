@@ -1,0 +1,10 @@
+ultralytics
+opencv-python
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+pandas
+matplotlib
+pyyaml
