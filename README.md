@@ -106,3 +106,38 @@ pothole-crack-detection/
 ## Disclaimer
 
 This project is under active development. Model performance and application features will be documented after implementation and testing.
+
+## Backend API
+
+The project uses FastAPI to provide an HTTP API for road damage image processing.
+
+### Start the backend
+
+Activate the project virtual environment, then run:
+
+```powershell
+uvicorn app.backend.main:app --host 127.0.0.1 --port 8081
+```
+
+### API endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | API welcome message |
+| GET | `/health` | Backend health and model status |
+| POST | `/predict` | Upload and validate an image |
+
+### Interactive API documentation
+
+Open the following URL in your browser:
+
+`http://127.0.0.1:8081/docs`
+
+### Image upload requirements
+
+- Supported formats: JPEG, PNG and WEBP.
+- Maximum file size: 10 MB.
+- The current `/predict` endpoint validates uploaded images.
+- YOLO segmentation inference will be integrated after model training.
+
+**Development status:** Image upload and validation tested successfully with HTTP 200.
