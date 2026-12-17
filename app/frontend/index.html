@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Road Damage Detection — Live Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --pothole: #ff7800;
+      --crack: #00dc78;
+      --minor: #22c55e;
+      --moderate: #f59e0b;
+      --severe: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { font-size: 1.05rem; margin: 0; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    main { padding: 14px; max-width: 1280px; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.danger {
+      background: #7f1d1d;
+      color: #fecaca;
+      border: 1px solid #ef4444;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .cam-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 720px;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .cam-wrap video { width: 100%; display: block; }
+    .cam-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #map { height: 520px; border-radius: 10px; border: 1px solid var(--border); }
+    .report-list {
+      max-height: 470px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .report-item {
+      display: flex;
+      gap: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      cursor: pointer;
+    }
+    .report-item img {
+      width: 72px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 6px;
+    }
+    .sev-minor { color: var(--minor); }
+    .sev-moderate { color: var(--moderate); }
+    .sev-severe { color: var(--severe); }
+    .upload-preview { max-width: 100%; border-radius: 10px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Road Damage Detection (Pothole &amp; Crack)</h1>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="camera">Live Camera</button>
+      <button class="tab-btn" data-tab="map">Map Dashboard</button>
+      <button class="tab-btn" data-tab="upload">Image Upload</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LIVE CAMERA TAB -->
+    <section id="tab-camera" class="view active">
+      <div class="card">
+        <div class="controls">
+          <button id="btn-start-cam" class="primary">Start Camera</button>
+          <button id="btn-stop-cam" class="danger" disabled>Stop</button>
+          <label class="badge"><input type="checkbox" id="chk-autoreport" checked /> Auto-Report + GPS</label>
+          <span id="cam-fps" class="badge">FPS: 0.0</span>
+          <span id="cam-gps" class="badge">GPS: waiting...</span>
+          <span id="cam-offline" class="badge">Offline Queue: 0</span>
+          <span id="cam-status" class="badge">Idle</span>
+        </div>
+        <div class="cam-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAP DASHBOARD TAB -->
+    <section id="tab-map" class="view">
+      <div class="grid-2">
+        <div class="card">
+          <div class="controls">
+            <span id="ws-status" class="badge">Live feed: connecting...</span>
+            <span id="report-count" class="badge">Reports: 0</span>
+            <label class="badge"><input type="checkbox" id="chk-road-health" checked /> Road Health Map</label>
+            <button id="btn-clear-reports" class="danger">Clear All</button>
+          </div>
+          <div id="map"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0">Recent Defect Reports</h3>
+          <div id="report-list" class="report-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMAGE UPLOAD TAB -->
+    <section id="tab-upload" class="view">
+      <div class="card">
+        <div class="controls">
+          <input type="file" id="upload-file" accept="image/*" />
+          <button id="btn-upload" class="primary">Detect Masks</button>
+          <span id="upload-status" class="badge">Ready</span>
+        </div>
+        <img id="upload-result-img" class="upload-preview" style="display:none" />
+        <table id="upload-table" style="display:none">
+          <thead>
+            <tr><th>Type</th><th>Confidence</th><th>Severity</th><th>Mask Area</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'map') {
+          setTimeout(() => map.invalidateSize(), 150);
+        }
+      });
+    });
+
+    // GPS tracking
+    let currentGPS = { lat: null, lon: null };
+    const gpsBadge = document.getElementById('cam-gps');
+    if ('geolocation' in navigator) {
+      navigator.geolocation.watchPosition(
+        pos => {
+          currentGPS.lat = pos.coords.latitude;
+          currentGPS.lon = pos.coords.longitude;
+          gpsBadge.textContent = `GPS: ${currentGPS.lat.toFixed(5)}, ${currentGPS.lon.toFixed(5)}`;
+        },
+        err => { gpsBadge.textContent = `GPS: ${err.message}`; },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      );
+    } else {
+      gpsBadge.textContent = 'GPS: unsupported';
+    }
+
+    // Live camera + segmentation overlay
+    const video = document.getElementById('video');
+    const overlay = document.getElementById('overlay');
+    const ctx = overlay.getContext('2d');
+    const fpsBadge = document.getElementById('cam-fps');
+    const statusBadge = document.getElementById('cam-status');
+    const btnStart = document.getElementById('btn-start-cam');
+    const btnStop = document.getElementById('btn-stop-cam');
+    const captureCanvas = document.createElement('canvas');
+    const captureCtx = captureCanvas.getContext('2d');
+
+    let camStream = null;
+    let camRunning = false;
+    let lastReportTime = 0;
+
+    btnStart.onclick = async () => {
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        video.srcObject = camStream;
+        await video.play();
+        camRunning = true;
+        btnStart.disabled = true;
+        btnStop.disabled = false;
+        statusBadge.textContent = 'Live';
+        loopCamera();
+      } catch (e) {
+        statusBadge.textContent = 'Camera error: ' + e.message;
+      }
+    };
+
+    btnStop.onclick = () => {
+      camRunning = false;
+      if (camStream) camStream.getTracks().forEach(t => t.stop());
+      btnStart.disabled = false;
+      btnStop.disabled = true;
+      statusBadge.textContent = 'Stopped';
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    };
+
+    async function loopCamera() {
+      let frameCount = 0;
+      let fpsWindowStart = performance.now();
+
+      while (camRunning) {
+        if (video.videoWidth === 0) {
+          await new Promise(r => setTimeout(r, 50));
+          continue;
+        }
+        if (overlay.width !== video.videoWidth) {
+          overlay.width = video.videoWidth;
+          overlay.height = video.videoHeight;
+          captureCanvas.width = video.videoWidth;
+          captureCanvas.height = video.videoHeight;
+        }
+
+        captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+        const blob = await new Promise(res => captureCanvas.toBlob(res, 'image/jpeg', 0.72));
+        if (!blob) continue;
+
+        const form = new FormData();
+        form.append('file', blob, 'frame.jpg');
+        if (currentGPS.lat !== null) form.append('latitude', currentGPS.lat);
+        if (currentGPS.lon !== null) form.append('longitude', currentGPS.lon);
+
+        try {
+          const resp = await fetch('/predict', { method: 'POST', body: form });
+          if (resp.ok) {
+            const data = await resp.json();
+            drawDetections(data.detections || []);
+            frameCount++;
+            const now = performance.now();
+            if (now - fpsWindowStart >= 1000) {
+              const fps = (frameCount * 1000) / (now - fpsWindowStart);
+              fpsBadge.textContent = `FPS: ${fps.toFixed(1)} (${data.inference_ms}ms)`;
+              frameCount = 0;
+              fpsWindowStart = now;
+            }
+
+            // Auto-report if defect found and 2.5s cooldown passed
+            if (document.getElementById('chk-autoreport').checked && (data.detections || []).length > 0) {
+              if (now - lastReportTime >= 2500) {
+                lastReportTime = now;
+                sendReport(blob);
+              }
+            }
+          }
+        } catch (err) {
+          statusBadge.textContent = 'Predict error';
+        }
+      }
+    }
+
+    function drawDetections(detections) {
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      const w = overlay.width, h = overlay.height;
+      for (const d of detections) {
+        const color = d.label === 'pothole' ? '#ff7800' : '#00dc78';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = d.label === 'pothole' ? 'rgba(255,120,0,0.32)' : 'rgba(0,220,120,0.32)';
+        ctx.lineWidth = 2.5;
+
+        if (d.polygon && d.polygon.length >= 3) {
+          ctx.beginPath();
+          ctx.moveTo(d.polygon[0][0] * w, d.polygon[0][1] * h);
+          for (let i = 1; i < d.polygon.length; i++) {
+            ctx.lineTo(d.polygon[i][0] * w, d.polygon[i][1] * h);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        const [x1, y1] = d.bbox;
+        ctx.font = 'bold 14px system-ui';
+        ctx.fillStyle = color;
+        ctx.fillText(`${d.label} ${(d.confidence * 100).toFixed(0)}% (${d.severity})`, x1, Math.max(y1 - 6, 16));
+      }
+    }
+
+    const OFFLINE_KEY = 'road_damage_offline_queue';
+    const offlineBadge = document.getElementById('cam-offline');
+
+    function getOfflineQueue() {
+      try { return JSON.parse(localStorage.getItem(OFFLINE_KEY) || '[]'); } catch { return []; }
+    }
+    function setOfflineQueue(q) {
+      localStorage.setItem(OFFLINE_KEY, JSON.stringify(q.slice(-30)));
+      offlineBadge.textContent = `Offline Queue: ${q.length}`;
+    }
+    setOfflineQueue(getOfflineQueue());
+
+    async function queueOfflineReport(blob, lat, lon) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const q = getOfflineQueue();
+        q.push({ dataUrl: reader.result, lat, lon });
+        setOfflineQueue(q);
+      };
+      reader.readAsDataURL(blob);
+    }
+
+    async function flushOfflineQueue() {
+      const q = getOfflineQueue();
+      if (!q.length || !navigator.onLine) return;
+      const remaining = [];
+      for (const item of q) {
+        try {
+          const blob = await (await fetch(item.dataUrl)).blob();
+          const form = new FormData();
+          form.append('file', blob, 'offline_report.jpg');
+          if (item.lat !== null) form.append('latitude', item.lat);
+          if (item.lon !== null) form.append('longitude', item.lon);
+          const resp = await fetch('/reports', { method: 'POST', body: form });
+          if (!resp.ok) remaining.push(item);
+        } catch {
+          remaining.push(item);
+        }
+      }
+      setOfflineQueue(remaining);
+    }
+    window.addEventListener('online', flushOfflineQueue);
+
+    async function sendReport(blob) {
+      const form = new FormData();
+      form.append('file', blob, 'report.jpg');
+      if (currentGPS.lat !== null) form.append('latitude', currentGPS.lat);
+      if (currentGPS.lon !== null) form.append('longitude', currentGPS.lon);
+      try {
+        const resp = await fetch('/reports', { method: 'POST', body: form });
+        if (resp.ok) {
+          const res = await resp.json();
+          if (res.created) statusBadge.textContent = `Reported: ${res.report.defect_type} (${res.report.severity})`;
+          else if (res.suppressed) statusBadge.textContent = `Deduped: ${res.reason}`;
+          flushOfflineQueue();
+        } else {
+          await queueOfflineReport(blob, currentGPS.lat, currentGPS.lon);
+          statusBadge.textContent = 'Queued offline';
+        }
+      } catch (_) {
+        await queueOfflineReport(blob, currentGPS.lat, currentGPS.lon);
+        statusBadge.textContent = 'Offline: report saved locally';
+      }
+    }
+
+    // Map Dashboard (Leaflet + WebSocket)
+    const map = L.map('map').setView([20.5937, 78.9629], 5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const markersById = new Map();
+    const healthLayer = L.layerGroup().addTo(map);
+    const orderedReports = [];
+    const reportListEl = document.getElementById('report-list');
+    const reportCountEl = document.getElementById('report-count');
+    const wsStatusEl = document.getElementById('ws-status');
+
+    function severityColor(sev) {
+      if (sev === 'severe') return '#ef4444';
+      if (sev === 'moderate') return '#f59e0b';
+      return '#22c55e';
+    }
+
+    function updateRoadHealthLayer() {
+      healthLayer.clearLayers();
+      if (!document.getElementById('chk-road-health').checked) return;
+      const pts = orderedReports.filter(r => r.latitude !== null && r.longitude !== null);
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        L.circle([a.latitude, a.longitude], {
+          radius: 18,
+          color: severityColor(a.severity),
+          weight: 0,
+          fillColor: severityColor(a.severity),
+          fillOpacity: 0.22,
+        }).addTo(healthLayer);
+        if (i > 0) {
+          const b = pts[i - 1];
+          const dLat = (a.latitude - b.latitude) * 111000;
+          const dLon = (a.longitude - b.longitude) * 111000;
+          if (Math.hypot(dLat, dLon) <= 120) {
+            const worse = (a.severity === 'severe' || b.severity === 'severe') ? 'severe'
+              : (a.severity === 'moderate' || b.severity === 'moderate') ? 'moderate' : 'minor';
+            L.polyline([[b.latitude, b.longitude], [a.latitude, a.longitude]], {
+              color: severityColor(worse),
+              weight: 6,
+              opacity: 0.65,
+            }).addTo(healthLayer);
+          }
+        }
+      }
+    }
+    document.getElementById('chk-road-health').onchange = updateRoadHealthLayer;
+
+    function addReportToUI(r, panTo = false) {
+      if (markersById.has(r.id)) return;
+      const lat = r.latitude ?? 0;
+      const lon = r.longitude ?? 0;
+
+      const marker = L.circleMarker([lat, lon], {
+        radius: 9,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: severityColor(r.severity),
+        fillOpacity: 0.9,
+      }).addTo(map);
+
+      const popupHtml = `
+        <div style="min-width:200px">
+          <img src="${r.image_url}" style="width:100%;border-radius:6px;margin-bottom:6px" />
+          <div><b>Type:</b> ${r.defect_type}</div>
+          <div><b>Severity:</b> ${r.severity} (${(r.confidence * 100).toFixed(1)}%)</div>
+          <div><b>Time:</b> ${new Date(r.created_at).toLocaleString()}</div>
+          <div><b>GPS:</b> ${r.latitude ?? 'N/A'}, ${r.longitude ?? 'N/A'}</div>
+        </div>
+      `;
+      marker.bindPopup(popupHtml);
+      markersById.set(r.id, marker);
+      orderedReports.push(r);
+      updateRoadHealthLayer();
+
+      const item = document.createElement('div');
+      item.className = 'report-item';
+      item.innerHTML = `
+        <img src="${r.image_url}" alt="${r.defect_type}" />
+        <div>
+          <div><b>${r.defect_type.toUpperCase()}</b> · <span class="sev-${r.severity}">${r.severity}</span></div>
+          <div style="font-size:0.8rem;color:#94a3b8">${new Date(r.created_at).toLocaleTimeString()}</div>
+          <div style="font-size:0.78rem;color:#94a3b8">${r.latitude !== null ? `${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}` : 'No GPS'}</div>
+        </div>
+      `;
+      item.onclick = () => {
+        if (r.latitude !== null && r.longitude !== null) map.setView([lat, lon], 17);
+        marker.openPopup();
+      };
+      reportListEl.prepend(item);
+      reportCountEl.textContent = `Reports: ${markersById.size}`;
+
+      if (panTo && r.latitude !== null && r.longitude !== null) {
+        map.setView([lat, lon], 17);
+      }
+    }
+
+    async function loadInitialReports() {
+      const resp = await fetch('/reports');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const reports = (data.reports || []).slice().reverse();
+      reports.forEach(r => addReportToUI(r, false));
+      const withGps = reports.filter(r => r.latitude !== null && r.longitude !== null);
+      if (withGps.length > 0) {
+        const last = withGps[withGps.length - 1];
+        map.setView([last.latitude, last.longitude], 16);
+      }
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws/reports`);
+      ws.onopen = () => { wsStatusEl.textContent = 'Live feed: connected'; };
+      ws.onmessage = ev => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'new_report' && msg.report) {
+          addReportToUI(msg.report, true);
+        }
+      };
+      ws.onclose = () => {
+        wsStatusEl.textContent = 'Live feed: reconnecting...';
+        setTimeout(connectWebSocket, 2000);
+      };
+    }
+
+    document.getElementById('btn-clear-reports').onclick = async () => {
+      await fetch('/reports', { method: 'DELETE' });
+      markersById.forEach(m => map.removeLayer(m));
+      markersById.clear();
+      orderedReports.length = 0;
+      healthLayer.clearLayers();
+      reportListEl.innerHTML = '';
+      reportCountEl.textContent = 'Reports: 0';
+    };
+
+    loadInitialReports();
+    connectWebSocket();
+
+    // Still image upload tab
+    document.getElementById('btn-upload').onclick = async () => {
+      const fileInput = document.getElementById('upload-file');
+      const status = document.getElementById('upload-status');
+      if (!fileInput.files.length) { status.textContent = 'Choose an image first'; return; }
+
+      status.textContent = 'Running inference...';
+      const form = new FormData();
+      form.append('file', fileInput.files[0]);
+      form.append('return_image', 'true');
+      if (currentGPS.lat !== null) form.append('latitude', currentGPS.lat);
+      if (currentGPS.lon !== null) form.append('longitude', currentGPS.lon);
+
+      const resp = await fetch('/predict', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (!resp.ok) { status.textContent = data.detail || 'Error'; return; }
+
+      status.textContent = `Done (${data.inference_ms}ms, ${(data.detections || []).length} detections)`;
+      const img = document.getElementById('upload-result-img');
+      if (data.annotated_image_base64) {
+        img.src = data.annotated_image_base64;
+        img.style.display = 'block';
+      }
+
+      const tbl = document.getElementById('upload-table');
+      const tbody = tbl.querySelector('tbody');
+      tbody.innerHTML = '';
+      for (const d of (data.detections || [])) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${d.label}</td><td>${(d.confidence * 100).toFixed(1)}%</td><td class="sev-${d.severity}">${d.severity}</td><td>${(d.mask_area_ratio * 100).toFixed(2)}%</td>`;
+        tbody.appendChild(tr);
+      }
+      tbl.style.display = 'table';
+    };
+  </script>
+</body>
+</html>

@@ -1,143 +1,82 @@
+# Real-Time Pothole & Road Crack Detection
 
-# Real-Time Pothole and Crack Detection
+End-to-end instance segmentation system that detects **potholes** (`class 0`) and **road cracks** (`class 1`) from a live phone camera, assigns severity (`minor` / `moderate` / `severe`), attaches GPS coordinates, suppresses duplicate reports, and displays live pins on a web map dashboard.
 
-## Project Overview
+- **Live Deployed URL:** _Pending public deployment (Hugging Face Spaces / Render)_
+- **Demo Video (3–5 min):** _Pending real-road walk recording_
 
-A machine learning project to detect and segment potholes and road cracks using computer vision. The planned system will support live camera input, GPS tagging, severity estimation, and a web-based reporting dashboard.
+---
 
-## Development Status
+## 1. Datasets & Combination Rationale
 
-- [x] Development environment configured
-- [x] Pothole dataset collected
-- [x] Crack500 dataset collected
-- [x] Combined datasets into YOLO segmentation format
-- [x] Created two-class dataset configuration
-- [x] Started YOLOv8s-seg training
-- [ ] Model evaluation
-- [ ] FastAPI backend
-- [ ] Live camera integration
-- [ ] GPS and severity estimation
-- [ ] Web dashboard
-- [ ] Real-road testing
+| Dataset | Source | License | Images |
+|---|---|---|---:|
+| **Potholes Detection Segmentation (v1)** | [Roboflow Universe](https://universe.roboflow.com/project-uyrxf/potholes-detection-segmentation) | CC BY 4.0 | 780 |
+| **CRACK500** | [fyangneil/pavement-crack-detection](https://github.com/fyangneil/pavement-crack-detection) | Research / Academic (MIT-style repo) | 2,146 |
 
-## Datasets
+- **Why combined:** Neither dataset contains both classes. Combining them produces **2,926** labeled images (`0 = pothole`, `1 = crack`).
+- **Zero-leakage 70 / 20 / 10 split:** Grouped by source stem/timestamp before splitting so Roboflow augmented copies and CRACK500 image crops never leak across splits:
+  - **Train:** 2,053 (70.2%) — 547 pothole, 1,506 crack
+  - **Validation:** 590 (20.2%) — 158 pothole, 432 crack
+  - **Test (held-out):** 283 (9.7%) — 75 pothole, 208 crack
 
-### Potholes Detection Segmentation
-- Source: Roboflow Universe
-- URL: https://universe.roboflow.com/project-uyrxf/potholes-detection-segmentation/dataset/1
-- License: CC BY 4.0
-- Annotation: Polygon segmentation
+---
 
-### Crack500
-- Source: Crack500 pavement crack dataset
-- Repository: https://github.com/fyangneil/pavement-crack-detection
-- Annotation: Binary crack masks
-- Preprocessing: Converted binary masks into YOLO segmentation polygons.
+## 2. Model & Held-Out Test Results
 
-## Dataset Configuration
+- **Model:** `YOLOv8s-seg` (COCO pretrained, 50 epochs, `imgsz=640`, `batch=4`)
+- **Augmentations:** Horizontal flip (`fliplr=0.5`), mosaic (`mosaic=1.0`), HSV brightness/contrast (`hsv_h=0.015`, `hsv_s=0.7`, `hsv_v=0.4`), scale (`scale=0.5`), and custom on-GPU **directional motion blur** (`p=0.25`) for walking camera stability.
+- **GPU Inference Speed (RTX 3050 6GB):** ~12.2 ms/image (**~82 FPS**).
 
-| Class ID | Class Name |
-|---|---|
-| 0 | pothole |
-| 1 | crack |
+| Class | Test Images | Instances | **Mask mAP@50** | **Mask mAP@50-95** |
+|---|---:|---:|---:|---:|
+| **All** | 283 | 746 | **0.531 (53.1%)** | **0.260 (26.0%)** |
+| **Pothole** | 75 | 170 | **0.740 (74.0%)** | **0.397 (39.7%)** |
+| **Crack** | 208 | 576 | **0.322 (32.2%)** | **0.124 (12.4%)** |
 
-### Current Dataset Counts
+See [training_report.md](training_report.md) for full details, and `artifacts/` for `results.png`, `confusion_matrix.png`, and `val_predictions.jpg`.
 
-| Split | Images |
-|---|---:|
-| Training | 2,440 |
-| Validation | 206 |
-| Testing | 280 |
-| Total | 2,926 |
+---
 
-The current split is used for baseline training. The final experiment will address the assignment's required 70/20/10 split.
+## 3. Application Architecture
 
-## Model Configuration
+- **Live Phone Camera (`/`)**: Streams rear camera frames to `POST /predict`, draws segmentation masks + labels + severity on an HTML5 canvas overlay, and tracks GPS via browser Geolocation.
+- **Severity Estimation**: Computed from mask-to-image area ratio (`< 1.5%` = `minor`, `1.5%–5%` = `moderate`, `>= 5%` = `severe`).
+- **Duplicate-Report Suppression (`POST /reports`)**: Suppresses repeat detections of the same defect type within **15 meters** and **60 seconds** (or **8 s** cooldown if GPS is unavailable).
+- **Live Map Dashboard**: Leaflet map updated in real time over WebSocket (`/ws/reports`) without page refresh; clicking a pin shows the annotated photo, type, severity, timestamp, and GPS coordinates.
+- **Still Image Upload**: Upload any road image to inspect masks, labels, confidence, and severity.
 
-- Architecture: YOLOv8s-seg
-- Task: Instance segmentation
-- Pretrained weights: COCO
-- Image size: 640
-- Batch size: 2
-- Planned epochs: 50
-- GPU: NVIDIA GeForce RTX 3050 6GB Laptop GPU
+---
 
-## Project Structure
-
-```text
-pothole-crack-detection/
-├── data/
-├── training/
-├── models/
-├── app/
-│   ├── backend/
-│   └── frontend/
-├── notebooks/
-├── reports/
-├── artifacts/
-├── requirements.txt
-├── README.md
-└── .gitignore
-```
-
-## Evaluation
-
-- Mask mAP@50
-- Mask mAP@50-95
-- Per-class performance for potholes and cracks
-
-## Planned Application
-
-1. Capture road images through a live phone camera.
-2. Run segmentation using the trained model.
-3. Estimate damage severity.
-4. Attach GPS coordinates.
-5. Send detections to a backend API.
-6. Display reports on a live map dashboard.
-
-## Development Environment
-
-- Python 3.11
-- PyTorch 2.11.0+cu128
-- Ultralytics 8.4.240
-- CUDA 12.8
-- NVIDIA GeForce RTX 3050 6GB Laptop GPU
-
-## Disclaimer
-
-This project is under active development. Model performance and application features will be documented after implementation and testing.
-
-## Backend API
-
-The project uses FastAPI to provide an HTTP API for road damage image processing.
-
-### Start the backend
-
-Activate the project virtual environment, then run:
+## 4. Setup & Run Locally
 
 ```powershell
-uvicorn app.backend.main:app --host 127.0.0.1 --port 8081
+# 1. Activate virtual environment
+.\venv\Scripts\Activate.ps1
+
+# 2. Install dependencies (if setting up fresh)
+pip install -r requirements.txt
+
+# 3. Start FastAPI backend + Web Dashboard
+uvicorn app.backend.main:app --host 0.0.0.0 --port 8081
 ```
 
-### API endpoints
+Open `http://127.0.0.1:8081` in your browser (or `http://<your-LAN-IP>:8081` on your phone—note that mobile browsers require HTTPS for camera/GPS access over non-localhost URLs, so use the deployed public HTTPS link for phone testing).
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | API welcome message |
-| GET | `/health` | Backend health and model status |
-| POST | `/predict` | Upload and validate an image |
+### Docker / Cloud Deployment
 
-### Interactive API documentation
+```bash
+docker build -t road-damage-app .
+docker run -p 7860:7860 road-damage-app
+```
 
-Open the following URL in your browser:
+---
 
-`http://127.0.0.1:8081/docs`
+## 5. Real-Road Test (500 m Walk)
 
-### Image upload requirements
-
-- Supported formats: JPEG, PNG and WEBP.
-- Maximum file size: 10 MB.
-- The current `/predict` endpoint validates uploaded images.
-- YOLO segmentation inference will be integrated after model training.
-
-**Development status:** Image upload and validation tested successfully with HTTP 200.
+_Pending field test after public deployment:_
+- **Distance walked:** >= 500 m
+- **Total defects passed:** _TBD_
+- **Found:** _TBD_
+- **Missed:** _TBD_
+- **Wrong alerts:** _TBD_

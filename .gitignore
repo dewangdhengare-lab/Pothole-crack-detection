@@ -12,6 +12,10 @@ data/processed/*
 
 # Model weights
 *.pt
+!models/best.pt
+
+# Backend runtime data
+app/backend/data/
 
 # Training outputs
 runs/
