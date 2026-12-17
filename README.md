@@ -2,7 +2,7 @@
 
 End-to-end instance segmentation system that detects **potholes** (`class 0`) and **road cracks** (`class 1`) from a live phone camera, assigns severity (`minor` / `moderate` / `severe`), attaches GPS coordinates, suppresses duplicate reports, and displays live pins on a web map dashboard.
 
-- **Live Deployed URL:** _Pending public deployment (Hugging Face Spaces / Render)_
+- **Live Deployed URL:** https://pothole-crack-detection.onrender.com/
 - **Demo Video (3–5 min):** _Pending real-road walk recording_
 
 ---
