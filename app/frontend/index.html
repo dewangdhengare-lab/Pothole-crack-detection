@@ -3,216 +3,387 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Road Damage Detection — Live Dashboard</title>
+  <title>Road Damage Field Survey</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --pothole: #ff7800;
-      --crack: #00dc78;
-      --minor: #22c55e;
-      --moderate: #f59e0b;
-      --severe: #ef4444;
+      --asphalt: #1C1E21;
+      --slate-ink: #52565E;
+      --concrete: #ECEAE4;
+      --curb: #FFFFFF;
+      --line: #D2CFC7;
+      --amber: #E58500;
+      --emerald: #0A8754;
+      --hazard: #C82829;
     }
-    * { box-sizing: border-box; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      background: var(--concrete);
+      color: var(--asphalt);
+      line-height: 1.5;
     }
-    header {
+
+    :focus-visible {
+      outline: 3px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--asphalt);
+      color: var(--curb);
+      border-bottom: 3px solid var(--amber);
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 0.85rem;
+      color: #B8BCC4;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: #2B2E33;
+      padding: 3px;
+      border-radius: 6px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: #D2D5DB;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--curb);
+      color: var(--asphalt);
+      font-weight: 600;
+    }
+
+    .shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 16px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      background: var(--curb);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      margin-bottom: 14px;
     }
-    header h1 { font-size: 1.05rem; margin: 0; }
-    .tabs { display: flex; gap: 8px; }
-    .tab-btn {
-      background: #0f172a;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 8px 14px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 0.88rem;
-    }
-    .tab-btn.active {
-      background: var(--accent);
-      color: #0f172a;
-      border-color: var(--accent);
-    }
-    main { padding: 14px; max-width: 1280px; margin: 0 auto; }
-    .view { display: none; }
-    .view.active { display: block; }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      gap: 14px;
-    }
-    @media (max-width: 900px) {
-      .grid-2 { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-    }
-    .controls {
+
+    .toolbar-group {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
       align-items: center;
-      margin-bottom: 10px;
+      gap: 10px;
     }
-    button.primary {
-      background: var(--accent);
-      color: #0f172a;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    button.danger {
-      background: #7f1d1d;
-      color: #fecaca;
-      border: 1px solid #ef4444;
-      padding: 7px 12px;
-      border-radius: 8px;
+
+    .btn-primary {
+      background: var(--asphalt);
+      color: var(--curb);
+      border: 1px solid var(--asphalt);
+      padding: 8px 16px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .badge {
-      display: inline-block;
-      padding: 4px 9px;
-      border-radius: 999px;
-      font-size: 0.78rem;
+
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-danger {
+      background: var(--curb);
+      color: var(--hazard);
+      border: 1px solid var(--hazard);
+      padding: 7px 13px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 0.85rem;
       font-weight: 600;
-      background: #0f172a;
-      border: 1px solid var(--border);
-      color: var(--text);
+      cursor: pointer;
     }
-    .cam-wrap {
+
+    .btn-danger:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      color: var(--asphalt);
+      cursor: pointer;
+    }
+
+    .readout {
+      font-size: 0.84rem;
+      color: var(--slate-ink);
+      padding: 4px 10px;
+      background: var(--concrete);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+    }
+
+    .cam-stage {
       position: relative;
       width: 100%;
-      max-width: 720px;
-      background: #000;
-      border-radius: 10px;
+      max-width: 820px;
+      background: #111214;
+      border: 1px solid var(--line);
+      border-radius: 6px;
       overflow: hidden;
     }
-    .cam-wrap video { width: 100%; display: block; }
-    .cam-wrap canvas {
+
+    .cam-stage video { width: 100%; display: block; }
+    .cam-stage canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
     }
-    #map { height: 520px; border-radius: 10px; border: 1px solid var(--border); }
-    .report-list {
-      max-height: 470px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+
+    .map-layout {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 14px;
+      align-items: start;
     }
+
+    @media (max-width: 900px) {
+      .map-layout { grid-template-columns: 1fr; }
+      .shell { padding: 12px; }
+    }
+
+    #map {
+      height: 540px;
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #E2E0D8;
+    }
+
+    .feed-panel {
+      background: var(--curb);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .feed-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-size: 0.96rem;
+      font-weight: 600;
+    }
+
+    .report-list {
+      max-height: 492px;
+      overflow-y: auto;
+    }
+
+    .report-empty {
+      padding: 28px 16px;
+      color: var(--slate-ink);
+      font-size: 0.9rem;
+    }
+
     .report-item {
       display: flex;
-      gap: 10px;
-      background: #0f172a;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
       cursor: pointer;
     }
+
+    .report-item:hover { background: #F7F6F2; }
+
     .report-item img {
-      width: 72px;
-      height: 54px;
+      width: 76px;
+      height: 56px;
       object-fit: cover;
-      border-radius: 6px;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      flex-shrink: 0;
     }
-    .sev-minor { color: var(--minor); }
-    .sev-moderate { color: var(--moderate); }
-    .sev-severe { color: var(--severe); }
-    .upload-preview { max-width: 100%; border-radius: 10px; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+
+    .report-meta { font-size: 0.86rem; }
+    .report-sub { font-size: 0.8rem; color: var(--slate-ink); margin-top: 2px; }
+
+    .sev-minor { color: var(--emerald); font-weight: 600; }
+    .sev-moderate { color: var(--amber); font-weight: 600; }
+    .sev-severe { color: var(--hazard); font-weight: 600; }
+
+    .inspect-panel {
+      background: var(--curb);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 14px;
+    }
+
+    .upload-preview {
+      max-width: 100%;
+      max-height: 560px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      margin-top: 12px;
+      display: block;
+    }
+
+    table {
+      width: 100%;
+      max-width: 720px;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th {
+      font-weight: 600;
+      color: var(--slate-ink);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Road Damage Detection (Pothole &amp; Crack)</h1>
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="camera">Live Camera</button>
-      <button class="tab-btn" data-tab="map">Map Dashboard</button>
-      <button class="tab-btn" data-tab="upload">Image Upload</button>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Road Damage Field Survey</h1>
+      <span>Pothole and crack segmentation</span>
     </div>
+    <nav class="tabs" aria-label="Primary views">
+      <button class="tab-btn active" data-tab="camera">Live camera</button>
+      <button class="tab-btn" data-tab="map">Map dashboard</button>
+      <button class="tab-btn" data-tab="upload">Inspect photo</button>
+    </nav>
   </header>
 
-  <main>
-    <!-- LIVE CAMERA TAB -->
+  <main class="shell">
+    <!-- LIVE CAMERA VIEW -->
     <section id="tab-camera" class="view active">
-      <div class="card">
-        <div class="controls">
-          <button id="btn-start-cam" class="primary">Start Camera</button>
-          <button id="btn-stop-cam" class="danger" disabled>Stop</button>
-          <label class="badge"><input type="checkbox" id="chk-autoreport" checked /> Auto-Report + GPS</label>
-          <span id="cam-fps" class="badge">FPS: 0.0</span>
-          <span id="cam-gps" class="badge">GPS: waiting...</span>
-          <span id="cam-offline" class="badge">Offline Queue: 0</span>
-          <span id="cam-status" class="badge">Idle</span>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button id="btn-start-cam" class="btn-primary">Start camera</button>
+          <button id="btn-stop-cam" class="btn-danger" disabled>Stop camera</button>
+          <label class="toggle-pill">
+            <input type="checkbox" id="chk-autoreport" checked />
+            Auto-report with GPS
+          </label>
         </div>
-        <div class="cam-wrap">
-          <video id="video" autoplay playsinline muted></video>
-          <canvas id="overlay"></canvas>
+        <div class="toolbar-group">
+          <span id="cam-fps" class="readout">0.0 FPS</span>
+          <span id="cam-gps" class="readout">GPS: waiting</span>
+          <span id="cam-offline" class="readout">Offline queue: 0</span>
+          <span id="cam-status" class="readout">Camera idle</span>
         </div>
+      </div>
+
+      <div class="cam-stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
       </div>
     </section>
 
-    <!-- MAP DASHBOARD TAB -->
+    <!-- MAP DASHBOARD VIEW -->
     <section id="tab-map" class="view">
-      <div class="grid-2">
-        <div class="card">
-          <div class="controls">
-            <span id="ws-status" class="badge">Live feed: connecting...</span>
-            <span id="report-count" class="badge">Reports: 0</span>
-            <label class="badge"><input type="checkbox" id="chk-road-health" checked /> Road Health Map</label>
-            <button id="btn-clear-reports" class="danger">Clear All</button>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <span id="ws-status" class="readout">Feed: connecting</span>
+          <span id="report-count" class="readout">0 reports</span>
+          <label class="toggle-pill">
+            <input type="checkbox" id="chk-road-health" checked />
+            Road health overlay
+          </label>
+        </div>
+        <button id="btn-clear-reports" class="btn-danger">Clear reports</button>
+      </div>
+
+      <div class="map-layout">
+        <div id="map"></div>
+        <aside class="feed-panel">
+          <div class="feed-header">Logged defects</div>
+          <div id="report-list" class="report-list">
+            <div class="report-empty">No defects logged yet. Start the live camera or upload a photo to record a report.</div>
           </div>
-          <div id="map"></div>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0">Recent Defect Reports</h3>
-          <div id="report-list" class="report-list"></div>
-        </div>
+        </aside>
       </div>
     </section>
 
-    <!-- IMAGE UPLOAD TAB -->
+    <!-- PHOTO INSPECTION VIEW -->
     <section id="tab-upload" class="view">
-      <div class="card">
-        <div class="controls">
+      <div class="toolbar">
+        <div class="toolbar-group">
           <input type="file" id="upload-file" accept="image/*" />
-          <button id="btn-upload" class="primary">Detect Masks</button>
-          <span id="upload-status" class="badge">Ready</span>
+          <button id="btn-upload" class="btn-primary">Run detection</button>
         </div>
-        <img id="upload-result-img" class="upload-preview" style="display:none" />
+        <span id="upload-status" class="readout">Select a road image</span>
+      </div>
+
+      <div class="inspect-panel">
+        <img id="upload-result-img" class="upload-preview" style="display:none" alt="Segmented road damage preview" />
         <table id="upload-table" style="display:none">
           <thead>
-            <tr><th>Type</th><th>Confidence</th><th>Severity</th><th>Mask Area</th></tr>
+            <tr>
+              <th>Defect</th>
+              <th>Confidence</th>
+              <th>Severity</th>
+              <th>Mask area</th>
+            </tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -222,7 +393,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Tab switching
+    // View switching
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -249,10 +420,10 @@
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
       );
     } else {
-      gpsBadge.textContent = 'GPS: unsupported';
+      gpsBadge.textContent = 'GPS: unavailable';
     }
 
-    // Live camera + segmentation overlay
+    // Live camera and mask overlay
     const video = document.getElementById('video');
     const overlay = document.getElementById('overlay');
     const ctx = overlay.getContext('2d');
@@ -278,10 +449,10 @@
         camRunning = true;
         btnStart.disabled = true;
         btnStop.disabled = false;
-        statusBadge.textContent = 'Live';
+        statusBadge.textContent = 'Camera active';
         loopCamera();
       } catch (e) {
-        statusBadge.textContent = 'Camera error: ' + e.message;
+        statusBadge.textContent = 'Camera blocked: ' + e.message;
       }
     };
 
@@ -290,7 +461,7 @@
       if (camStream) camStream.getTracks().forEach(t => t.stop());
       btnStart.disabled = false;
       btnStop.disabled = true;
-      statusBadge.textContent = 'Stopped';
+      statusBadge.textContent = 'Camera stopped';
       ctx.clearRect(0, 0, overlay.width, overlay.height);
     };
 
@@ -328,12 +499,11 @@
             const now = performance.now();
             if (now - fpsWindowStart >= 1000) {
               const fps = (frameCount * 1000) / (now - fpsWindowStart);
-              fpsBadge.textContent = `FPS: ${fps.toFixed(1)} (${data.inference_ms}ms)`;
+              fpsBadge.textContent = `${fps.toFixed(1)} FPS (${data.inference_ms} ms)`;
               frameCount = 0;
               fpsWindowStart = now;
             }
 
-            // Auto-report if defect found and 2.5s cooldown passed
             if (document.getElementById('chk-autoreport').checked && (data.detections || []).length > 0) {
               if (now - lastReportTime >= 2500) {
                 lastReportTime = now;
@@ -341,8 +511,8 @@
               }
             }
           }
-        } catch (err) {
-          statusBadge.textContent = 'Predict error';
+        } catch (_) {
+          statusBadge.textContent = 'Connection lost; retrying';
         }
       }
     }
@@ -351,9 +521,11 @@
       ctx.clearRect(0, 0, overlay.width, overlay.height);
       const w = overlay.width, h = overlay.height;
       for (const d of detections) {
-        const color = d.label === 'pothole' ? '#ff7800' : '#00dc78';
-        ctx.strokeStyle = color;
-        ctx.fillStyle = d.label === 'pothole' ? 'rgba(255,120,0,0.32)' : 'rgba(0,220,120,0.32)';
+        const isPothole = d.label === 'pothole';
+        const stroke = isPothole ? '#E58500' : '#0A8754';
+        const fill = isPothole ? 'rgba(229, 133, 0, 0.34)' : 'rgba(10, 135, 84, 0.34)';
+        ctx.strokeStyle = stroke;
+        ctx.fillStyle = fill;
         ctx.lineWidth = 2.5;
 
         if (d.polygon && d.polygon.length >= 3) {
@@ -367,12 +539,19 @@
           ctx.stroke();
         }
         const [x1, y1] = d.bbox;
-        ctx.font = 'bold 14px system-ui';
-        ctx.fillStyle = color;
-        ctx.fillText(`${d.label} ${(d.confidence * 100).toFixed(0)}% (${d.severity})`, x1, Math.max(y1 - 6, 16));
+        const tag = `${d.label} ${(d.confidence * 100).toFixed(0)}% (${d.severity})`;
+        ctx.font = '600 13px "IBM Plex Sans", sans-serif';
+        const tw = ctx.measureText(tag).width;
+        const tx = Math.max(x1, 4);
+        const ty = Math.max(y1 - 8, 20);
+        ctx.fillStyle = 'rgba(28, 30, 33, 0.85)';
+        ctx.fillRect(tx - 3, ty - 14, tw + 8, 18);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tag, tx + 1, ty);
       }
     }
 
+    // Offline queue + sync
     const OFFLINE_KEY = 'road_damage_offline_queue';
     const offlineBadge = document.getElementById('cam-offline');
 
@@ -381,7 +560,7 @@
     }
     function setOfflineQueue(q) {
       localStorage.setItem(OFFLINE_KEY, JSON.stringify(q.slice(-30)));
-      offlineBadge.textContent = `Offline Queue: ${q.length}`;
+      offlineBadge.textContent = `Offline queue: ${q.length}`;
     }
     setOfflineQueue(getOfflineQueue());
 
@@ -425,20 +604,20 @@
         const resp = await fetch('/reports', { method: 'POST', body: form });
         if (resp.ok) {
           const res = await resp.json();
-          if (res.created) statusBadge.textContent = `Reported: ${res.report.defect_type} (${res.report.severity})`;
-          else if (res.suppressed) statusBadge.textContent = `Deduped: ${res.reason}`;
+          if (res.created) statusBadge.textContent = `Logged ${res.report.defect_type} (${res.report.severity})`;
+          else if (res.suppressed) statusBadge.textContent = res.reason;
           flushOfflineQueue();
         } else {
           await queueOfflineReport(blob, currentGPS.lat, currentGPS.lon);
-          statusBadge.textContent = 'Queued offline';
+          statusBadge.textContent = 'Saved to offline queue';
         }
       } catch (_) {
         await queueOfflineReport(blob, currentGPS.lat, currentGPS.lon);
-        statusBadge.textContent = 'Offline: report saved locally';
+        statusBadge.textContent = 'Offline: saved locally';
       }
     }
 
-    // Map Dashboard (Leaflet + WebSocket)
+    // Leaflet map + WebSocket live feed
     const map = L.map('map').setView([20.5937, 78.9629], 5);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors'
@@ -452,9 +631,9 @@
     const wsStatusEl = document.getElementById('ws-status');
 
     function severityColor(sev) {
-      if (sev === 'severe') return '#ef4444';
-      if (sev === 'moderate') return '#f59e0b';
-      return '#22c55e';
+      if (sev === 'severe') return '#C82829';
+      if (sev === 'moderate') return '#E58500';
+      return '#0A8754';
     }
 
     function updateRoadHealthLayer() {
@@ -480,7 +659,7 @@
             L.polyline([[b.latitude, b.longitude], [a.latitude, a.longitude]], {
               color: severityColor(worse),
               weight: 6,
-              opacity: 0.65,
+              opacity: 0.7,
             }).addTo(healthLayer);
           }
         }
@@ -490,24 +669,27 @@
 
     function addReportToUI(r, panTo = false) {
       if (markersById.has(r.id)) return;
+      const emptyEl = reportListEl.querySelector('.report-empty');
+      if (emptyEl) emptyEl.remove();
+
       const lat = r.latitude ?? 0;
       const lon = r.longitude ?? 0;
 
       const marker = L.circleMarker([lat, lon], {
         radius: 9,
-        color: '#ffffff',
+        color: '#FFFFFF',
         weight: 2,
         fillColor: severityColor(r.severity),
-        fillOpacity: 0.9,
+        fillOpacity: 0.92,
       }).addTo(map);
 
       const popupHtml = `
-        <div style="min-width:200px">
-          <img src="${r.image_url}" style="width:100%;border-radius:6px;margin-bottom:6px" />
-          <div><b>Type:</b> ${r.defect_type}</div>
-          <div><b>Severity:</b> ${r.severity} (${(r.confidence * 100).toFixed(1)}%)</div>
-          <div><b>Time:</b> ${new Date(r.created_at).toLocaleString()}</div>
-          <div><b>GPS:</b> ${r.latitude ?? 'N/A'}, ${r.longitude ?? 'N/A'}</div>
+        <div style="min-width:210px;font-family:'IBM Plex Sans',sans-serif;font-size:13px">
+          <img src="${r.image_url}" style="width:100%;border-radius:4px;margin-bottom:6px" />
+          <div><strong>Type:</strong> ${r.defect_type}</div>
+          <div><strong>Severity:</strong> ${r.severity} (${(r.confidence * 100).toFixed(1)}%)</div>
+          <div><strong>Time:</strong> ${new Date(r.created_at).toLocaleString()}</div>
+          <div><strong>GPS:</strong> ${r.latitude ?? 'Unavailable'}, ${r.longitude ?? 'Unavailable'}</div>
         </div>
       `;
       marker.bindPopup(popupHtml);
@@ -519,10 +701,10 @@
       item.className = 'report-item';
       item.innerHTML = `
         <img src="${r.image_url}" alt="${r.defect_type}" />
-        <div>
-          <div><b>${r.defect_type.toUpperCase()}</b> · <span class="sev-${r.severity}">${r.severity}</span></div>
-          <div style="font-size:0.8rem;color:#94a3b8">${new Date(r.created_at).toLocaleTimeString()}</div>
-          <div style="font-size:0.78rem;color:#94a3b8">${r.latitude !== null ? `${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}` : 'No GPS'}</div>
+        <div class="report-meta">
+          <div><strong>${r.defect_type}</strong> <span class="sev-${r.severity}">${r.severity}</span></div>
+          <div class="report-sub">${new Date(r.created_at).toLocaleTimeString()}</div>
+          <div class="report-sub">${r.latitude !== null ? `${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}` : 'No GPS coordinates'}</div>
         </div>
       `;
       item.onclick = () => {
@@ -530,7 +712,7 @@
         marker.openPopup();
       };
       reportListEl.prepend(item);
-      reportCountEl.textContent = `Reports: ${markersById.size}`;
+      reportCountEl.textContent = `${markersById.size} reports`;
 
       if (panTo && r.latitude !== null && r.longitude !== null) {
         map.setView([lat, lon], 17);
@@ -553,7 +735,7 @@
     function connectWebSocket() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${location.host}/ws/reports`);
-      ws.onopen = () => { wsStatusEl.textContent = 'Live feed: connected'; };
+      ws.onopen = () => { wsStatusEl.textContent = 'Feed: live'; };
       ws.onmessage = ev => {
         const msg = JSON.parse(ev.data);
         if (msg.type === 'new_report' && msg.report) {
@@ -561,7 +743,7 @@
         }
       };
       ws.onclose = () => {
-        wsStatusEl.textContent = 'Live feed: reconnecting...';
+        wsStatusEl.textContent = 'Feed: reconnecting';
         setTimeout(connectWebSocket, 2000);
       };
     }
@@ -572,20 +754,20 @@
       markersById.clear();
       orderedReports.length = 0;
       healthLayer.clearLayers();
-      reportListEl.innerHTML = '';
-      reportCountEl.textContent = 'Reports: 0';
+      reportListEl.innerHTML = '<div class="report-empty">No defects logged yet. Start the live camera or upload a photo to record a report.</div>';
+      reportCountEl.textContent = '0 reports';
     };
 
     loadInitialReports();
     connectWebSocket();
 
-    // Still image upload tab
+    // Still-photo inspection
     document.getElementById('btn-upload').onclick = async () => {
       const fileInput = document.getElementById('upload-file');
       const status = document.getElementById('upload-status');
-      if (!fileInput.files.length) { status.textContent = 'Choose an image first'; return; }
+      if (!fileInput.files.length) { status.textContent = 'Choose a photo first'; return; }
 
-      status.textContent = 'Running inference...';
+      status.textContent = 'Detecting defects...';
       const form = new FormData();
       form.append('file', fileInput.files[0]);
       form.append('return_image', 'true');
@@ -594,9 +776,10 @@
 
       const resp = await fetch('/predict', { method: 'POST', body: form });
       const data = await resp.json();
-      if (!resp.ok) { status.textContent = data.detail || 'Error'; return; }
+      if (!resp.ok) { status.textContent = data.detail || 'Detection failed'; return; }
 
-      status.textContent = `Done (${data.inference_ms}ms, ${(data.detections || []).length} detections)`;
+      const count = (data.detections || []).length;
+      status.textContent = `${count} ${count === 1 ? 'defect' : 'defects'} found (${data.inference_ms} ms)`;
       const img = document.getElementById('upload-result-img');
       if (data.annotated_image_base64) {
         img.src = data.annotated_image_base64;
@@ -611,7 +794,7 @@
         tr.innerHTML = `<td>${d.label}</td><td>${(d.confidence * 100).toFixed(1)}%</td><td class="sev-${d.severity}">${d.severity}</td><td>${(d.mask_area_ratio * 100).toFixed(2)}%</td>`;
         tbody.appendChild(tr);
       }
-      tbl.style.display = 'table';
+      tbl.style.display = count > 0 ? 'table' : 'none';
     };
   </script>
 </body>
