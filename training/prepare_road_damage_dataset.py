@@ -200,11 +200,17 @@ def mask_to_yolo_polygons(mask):
         if len(points) < 3:
             points = contour.reshape(-1, 2)
 
-        # Remove duplicate points.
-        points = np.unique(points, axis=0)
+        # Remove consecutive duplicate points without changing contour order.
+        points = points.astype(np.int32)
 
-        if len(points) < 3:
-            continue
+        if len(points) > 1:
+            keep = np.ones(len(points), dtype=bool)
+            keep[1:] = np.any(points[1:] != points[:-1], axis=1)
+            points = points[keep]
+
+        # Remove a repeated closing point if present.
+        if len(points) > 1 and np.array_equal(points[0], points[-1]):
+            points = points[:-1]
 
         normalized = []
 
