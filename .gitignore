@@ -22,5 +22,8 @@ runs/
 
 # Generated artifacts
 artifacts/*
+!artifacts/results.png
+!artifacts/confusion_matrix.png
+!artifacts/val_predictions.jpg
 reports/
 .ultralytics/
