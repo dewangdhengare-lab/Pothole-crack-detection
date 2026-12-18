@@ -18,6 +18,7 @@ os.environ.setdefault("YOLO_CONFIG_DIR", str(ROOT / ".ultralytics"))
 
 from ultralytics import YOLO
 
+from app.backend.privacy import blur_faces_and_plates
 from app.backend.reports_store import ReportStore
 
 FRONTEND_DIR = ROOT / "app" / "frontend"
@@ -233,6 +234,8 @@ async def predict(
     }
 
     if return_image and annotated is not None:
+        annotated, blurred_regions = blur_faces_and_plates(annotated)
+        response["privacy_blurred_regions"] = blurred_regions
         ok, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
         if ok:
             response["annotated_image_base64"] = "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii")
@@ -260,6 +263,7 @@ async def create_report(
         return {"created": False, "suppressed": False, "reason": "No defects detected", "detections": []}
 
     top = max(detections, key=lambda d: (SEVERITY_RANK.get(d["severity"], 0), d["confidence"]))
+    annotated, blurred_regions = blur_faces_and_plates(annotated)
     ok, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     if not ok:
         raise HTTPException(status_code=500, detail="Failed to encode annotated image.")
