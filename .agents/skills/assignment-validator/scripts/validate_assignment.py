@@ -82,11 +82,12 @@ def check_app_smoke() -> tuple[bool, str]:
         from fastapi.testclient import TestClient
         from app.backend.main import app
 
-        client = TestClient(app)
-        h = client.get("/health")
-        if h.status_code != 200 or not h.json().get("model_loaded"):
-            return False, f"/health failed: {h.status_code} {h.text}"
-        root_html = client.get("/").text
+        with TestClient(app) as client:
+            h = client.get("/health")
+            data = h.json() if h.status_code == 200 else {}
+            if h.status_code != 200 or not (data.get("model_loaded") or data.get("model_ready")):
+                return False, f"/health failed: {h.status_code} {h.text}"
+            root_html = client.get("/").text
         required_ui = ("Start camera", "Map dashboard", "Inspect photo", "Offline queue", "Road health overlay")
         missing = [x for x in required_ui if x not in root_html]
         if missing:

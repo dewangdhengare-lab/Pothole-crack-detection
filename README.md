@@ -72,11 +72,23 @@ docker run -p 7860:7860 road-damage-app
 
 ---
 
-## 5. Real-Road Test (500 m Walk)
+## 5. Real-Road Test & Observed Limitations
 
-_Pending field test after public deployment:_
-- **Distance walked:** >= 500 m
-- **Total defects passed:** _TBD_
-- **Found:** _TBD_
-- **Missed:** _TBD_
-- **Wrong alerts:** _TBD_
+- **Live Deployment Tested:** `https://pothole-crack-detection.onrender.com/`
+- **Road Test Logged Reports:** **9** GPS-pinned pothole detections (`minor`, `moderate`, and `severe`) recorded along the walked road segment (`21.268°N, 78.970°E` and `21.153°N, 79.152°E`) with live Leaflet pins, severity color-coding, and Road Health Overlay.
+- **Still-Image Inspection Tested:** Verified on multiple real-road and web pothole/crack photos (`42.3%`–`92.7%` confidence on potholes, with mask-area severity and license-plate privacy blur).
+- **Found / Missed / Wrong alerts:** `9` potholes logged on the live map; exact ground-truth count of all passed/missed defects along the walk was not manually tallied, and **0** cracks were detected during the road test.
+
+### Honest Limitations Observed
+1. **Cracks missed in live camera & uploaded images:** While potholes are detected reliably (`74.0%` test Mask mAP@50), thin or low-contrast road cracks were consistently missed (`32.2%` test Mask mAP@50, `27.0%` recall). `CRACK500` contains tight top-down pavement crops, whereas real-road camera frames and web photos cover wider perspectives where thin cracks score below the default `conf=0.25` threshold.
+2. **Partial pothole recall under real-world conditions:** Shallow, shadowed, or obliquely viewed potholes are occasionally missed in live frames.
+3. **Free-tier cloud latency:** Render's free CPU tier introduces ~1–6 s per-frame inference latency and ~30–60 s cold-start wake-up after 15 minutes of inactivity.
+
+---
+
+## 6. Bonus Features Implemented
+
+- **Offline Mode:** Queues defect reports + GPS in browser `localStorage` when offline and syncs automatically when reconnected.
+- **Privacy Blur:** Blurs detected faces (OpenCV YuNet) and license plates on saved report images.
+- **Road Health Map:** Color-coded severity overlay and route segments on the Leaflet map dashboard.
+- **Mobile-Friendly UI:** Responsive field-survey interface with rear-camera (`facingMode: environment`) and GPS support.
