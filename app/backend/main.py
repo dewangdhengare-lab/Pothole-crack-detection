@@ -1,7 +1,9 @@
 import base64
 from io import BytesIO
+import gc
 import os
 from pathlib import Path
+import threading
 import time
 from typing import Any
 
@@ -15,8 +17,8 @@ from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 os.environ.setdefault("YOLO_CONFIG_DIR", str(ROOT / ".ultralytics"))
-
-from ultralytics import YOLO
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 from app.backend.privacy import blur_faces_and_plates
 from app.backend.reports_store import ReportStore
@@ -71,7 +73,7 @@ def decode_image(contents: bytes) -> tuple[np.ndarray, str, int, int]:
         raise HTTPException(status_code=400, detail="Invalid or corrupted image.")
 
 
-def run_segmentation(model: YOLO, bgr: np.ndarray, conf: float = 0.25, draw: bool = False) -> tuple[list[dict], np.ndarray | None, float]:
+def run_segmentation(model: Any, bgr: np.ndarray, conf: float = 0.25, draw: bool = False) -> tuple[list[dict], np.ndarray | None, float]:
     h, w = bgr.shape[:2]
     img_area = float(max(w * h, 1))
     t0 = time.perf_counter()
@@ -177,7 +179,30 @@ app.add_middleware(
 store = ReportStore(db_path=DB_PATH, upload_dir=UPLOADS_DIR)
 ws_manager = ConnectionManager()
 MODEL_PATH = resolve_model_path()
-MODEL = YOLO(str(MODEL_PATH)) if MODEL_PATH else None
+_MODEL: Any = None
+_MODEL_LOCK = threading.Lock()
+
+
+def get_model() -> Any:
+    global _MODEL
+    if _MODEL is not None:
+        return _MODEL
+    if MODEL_PATH is None:
+        return None
+    with _MODEL_LOCK:
+        if _MODEL is None:
+            import torch
+            torch.set_num_threads(1)
+            from ultralytics import YOLO
+            _MODEL = YOLO(str(MODEL_PATH))
+            gc.collect()
+    return _MODEL
+
+
+@app.on_event("startup")
+def _warm_model_in_background():
+    if MODEL_PATH is not None:
+        threading.Thread(target=get_model, daemon=True).start()
 
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
@@ -190,14 +215,15 @@ def root():
     index_file = FRONTEND_DIR / "index.html"
     if index_file.is_file():
         return FileResponse(str(index_file))
-    return {"message": "Road Damage Detection API is running", "model_loaded": MODEL is not None}
+    return {"message": "Road Damage Detection API is running", "model_loaded": _MODEL is not None}
 
 
 @app.get("/health")
 def health_check():
     return {
         "status": "ok",
-        "model_loaded": MODEL is not None,
+        "model_loaded": _MODEL is not None,
+        "model_ready": MODEL_PATH is not None,
         "model_path": str(MODEL_PATH) if MODEL_PATH else None,
     }
 
@@ -210,7 +236,8 @@ async def predict(
     conf: float = Form(default=0.25),
     return_image: bool = Form(default=False),
 ):
-    if MODEL is None:
+    model = get_model()
+    if model is None:
         raise HTTPException(status_code=503, detail="Segmentation model weights not loaded.")
 
     contents = await file.read(MAX_FILE_SIZE + 1)
@@ -220,7 +247,7 @@ async def predict(
         raise HTTPException(status_code=413, detail="Image exceeds the 10 MB size limit.")
 
     bgr, img_format, w, h = decode_image(contents)
-    detections, annotated, infer_ms = run_segmentation(MODEL, bgr, conf=conf, draw=return_image)
+    detections, annotated, infer_ms = run_segmentation(model, bgr, conf=conf, draw=return_image)
 
     response: dict[str, Any] = {
         "filename": file.filename,
@@ -250,7 +277,8 @@ async def create_report(
     longitude: float | None = Form(default=None),
     conf: float = Form(default=0.25),
 ):
-    if MODEL is None:
+    model = get_model()
+    if model is None:
         raise HTTPException(status_code=503, detail="Segmentation model weights not loaded.")
 
     contents = await file.read(MAX_FILE_SIZE + 1)
@@ -258,7 +286,7 @@ async def create_report(
         raise HTTPException(status_code=400, detail="Empty file.")
 
     bgr, _, _, _ = decode_image(contents)
-    detections, annotated, infer_ms = run_segmentation(MODEL, bgr, conf=conf, draw=True)
+    detections, annotated, infer_ms = run_segmentation(model, bgr, conf=conf, draw=True)
     if not detections:
         return {"created": False, "suppressed": False, "reason": "No defects detected", "detections": []}
 
